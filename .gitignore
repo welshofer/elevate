@@ -1,0 +1,16 @@
+# macOS
+.DS_Store
+
+# Editor scratch
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Python (if anyone adds scripts later)
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Generated elevate reports (in case anyone tests locally)
+elevate-plan-*.md
