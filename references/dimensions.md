@@ -24,7 +24,7 @@ Detailed lenses for each of the seven dimensions, plus platform-specific cues to
 | `Package.swift` — read `platforms` array; trust this over filename heuristics | macOS / iOS |
 | Multiple stacks (e.g., a web frontend + a Swift backend, or an Electron wrapper) | Mixed — pick the surface the user is asking about, or ask once |
 
-Read manifests first; trust runtime imports over filename guesses. If the repo has both a web frontend and a native client, ask the user which surface to lift up before producing 35 items for the wrong one.
+Read manifests first; trust runtime imports over filename guesses. If the repo has both a web frontend and a native client, ask the user which surface to elevate before producing 35 items for the wrong one.
 
 ## Performance
 

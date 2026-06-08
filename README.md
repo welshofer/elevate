@@ -7,7 +7,7 @@
 
 ## What it does
 
-`elevate` is an Anthropic Claude skill that turns "how do I make this app better?" into a concrete, prioritized plan you can ship from. It walks your codebase across seven quality lenses — Performance, Functionality, Stability, Reliability, Security, Usability, and Attractiveness/Sexiness — and produces exactly five grounded recommendations per dimension. Every item names a specific file or flow, declares an effort/impact estimate, and the whole report ends with **one** recommended first move.
+`elevate` is an Anthropic Claude skill that turns "how do I make this app better?" into a concrete, prioritized plan you can ship from. It walks your codebase across seven quality lenses — Performance, Functionality, Stability, Reliability, Security, Usability, and Attractiveness/Sexiness — and produces up to five **verified**, file-grounded recommendations per dimension. Every item names a specific file or flow, carries a quoted proof and the grep that confirmed it, declares an effort/impact estimate, and the whole report ends with **one** recommended first move.
 
 It works on web, macOS, and iOS codebases (auto-detected from your manifests).
 
@@ -37,9 +37,12 @@ You'll get a report shaped like this (abbreviated):
 
 ### 1. Decode entry images off the main actor
 - **Location:** Inkling/Features/Feed/EntryRow.swift:38
-- **Do:** EntryRow calls UIImage(data:) synchronously inside body. Move decoding
-  into a Task.detached and cache the resulting Image in an actor ImageCache
-  keyed by entry ID.
+- **Proof:** EntryRow.swift:34-46 — `if let img = UIImage(data: data) { … }` decodes
+  on the MainActor inside body (quote spans the body's closing brace, so a chained
+  off-main decode would be visible if present).
+- **Verified:** `grep -n "Task.detached\|ImageCache\|AsyncImage" .../EntryRow.swift` → # (no matches)
+- **Do:** Move decoding into a Task.detached and cache the resulting Image in an
+  actor ImageCache keyed by entry ID.
 - **Why:** Scrolling jank on the feed today is caused by main-thread image
   decoding. Profiles show 60-120 ms hitches per row on iPhone 12.
 - **Effort:** M · **Impact:** L
@@ -48,7 +51,15 @@ You'll get a report shaped like this (abbreviated):
 ...
 
 ## Functionality, Stability, Reliability, Security, Usability, Attractiveness/Sexiness
-(5 items each)
+(up to 5 items each)
+
+---
+
+## Dropped during verification
+- Memoize the timeline DateFormatter — `grep -n "DateFormatter" TimelineView.swift`
+  returned an existing static formatter. Already memoized.
+- Add VoiceOver labels to EntryRow — falsifier-zone re-read showed
+  `.accessibilityLabel(...)` already chained on the outer container.
 
 ---
 
@@ -56,7 +67,7 @@ You'll get a report shaped like this (abbreviated):
 
 **Decode entry images off the main actor** (Performance)
 
-Of the 35 items, this is the single change that materially shifts the
+Across the seven dimensions, this is the single change that materially shifts the
 product's perceived quality the moment it ships. The current jank shows
 up on the very first screen most users open...
 ```
@@ -99,9 +110,10 @@ Exactly one report per invocation. Structure:
 | Section | What it contains |
 |---|---|
 | Header | Platform, survey date, coverage scope, Attractiveness anchor |
-| 7 dimension sections | Exactly 5 items each — title, file location, what to do, why it matters, effort (S/M/L), impact (S/M/L) |
-| **First move** | One specific item picked from the 35, with a one-paragraph justification |
-| **Deferred** *(optional)* | Items considered but cut from the top 35, with reasoning |
+| 7 dimension sections | Up to 5 items each — title, file location, **Proof** (a quoted excerpt from the cited file), **Verified** (the literal grep/search command and its verbatim output), what to do, why it matters, effort (S/M/L), impact (S/M/L). A dimension may carry fewer than 5 if verification dropped some; it states the count and reason rather than padding |
+| **First move** | One specific item picked from the surviving set, with a one-paragraph justification |
+| **Dropped during verification** | One line per candidate that failed a grounding check (already in place, mislocated, cited code does something else) |
+| **Deferred** *(optional)* | Real items considered but cut from the top set, with reasoning |
 
 ### The seven dimensions
 
@@ -129,9 +141,9 @@ Or let `elevate` infer one from your product's category and observed direction; 
 
 ## Constraints (what `elevate` will not do)
 
-- **Will not edit code.** This skill produces a plan, not commits. Implementation is a follow-up step.
-- **Will not iterate.** One survey pass, one analysis pass, one synthesis pass. No self-critique loops.
-- **Will not pad.** If a dimension has fewer than 5 genuinely grounded findings, gap-fillers are explicitly tagged `speculative` rather than disguised as concrete items.
+- **Will not edit code.** This skill produces a plan, not commits. Implementation is a follow-up step. It is error-proofed via `allowed-tools` (frontmatter) — `Edit` and `NotebookEdit` are withheld, so it cannot modify project files even by mistake; only `Write` is available, and solely for the optional saved report.
+- **Will not iterate.** One survey pass, one candidate-gathering pass, one verification pass, one synthesis pass. No self-critique loops.
+- **Will not pad.** Every candidate must clear the grounding checks (quoted proof, anti-existence grep, citation-resolves) before it enters the report; those that fail are listed in a `Dropped during verification` section. If a dimension has fewer than 5 surviving findings, it states the count and reason rather than padding to 5.
 - **Will not double-count.** Issues that touch multiple dimensions are assigned to one primary lens.
 - **Will not invent files.** Every recommendation must cite at least one specific file path, `file:line`, or named flow.
 
